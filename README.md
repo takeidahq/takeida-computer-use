@@ -1,5 +1,6 @@
-# computer-use
-a standalone SDK that lets an agent, or a person on a call, drive any app on Linux the way a person does (keyboard, mouse and screen), not through the app's API.
+# Takeida computer-use SDK
+
+A standalone SDK from Takeida that lets an agent, or a person on a call, drive any app on Linux the way a person does (keyboard, mouse and screen), not through the app's API.
 
 ## Status
 
@@ -133,13 +134,14 @@ npm test                 # unit tests; the integration tests start their own Xvf
 
 ## CI
 
-CI runs on a self-hosted runner (label `cu`) registered to this repository only. This is safe only
-while the repository is private: **before it goes public, CI must move to GitHub-hosted runners**,
-because a self-hosted runner on a public repository runs anyone's pull-request code on our machine.
+Every pull request and push to `main` runs the typecheck, the build, the tests on Xvfb and a gitleaks scan,
+on GitHub-hosted runners in the public repository.
 
 ## Contributing
 
 `main` is protected: work on a branch and open a pull request; CI must pass. Releases are
 semver tags (`v0.1.0`, …) with an entry in [CHANGELOG.md](CHANGELOG.md).
 
-Licensed under the [Apache License 2.0](LICENSE). Security reports: see [SECURITY.md](SECURITY.md).
+Agents in Takeida calls use it to work inside apps; try them with your own workspace at [takeida.com](https://takeida.com).
+
+Built by the Takeida team. Licensed under the [Apache License 2.0](LICENSE). Security reports: see [SECURITY.md](SECURITY.md).

@@ -1,7 +1,9 @@
 {
   "name": "@takeida/computer-use-sdk",
   "version": "0.2.0",
-  "description": "Drive any app on Linux the way a person does (keyboard, mouse and screen), not through the app's API.",
+  "description": "Takeida computer-use SDK: drive any app on Linux the way a person does (keyboard, mouse and screen), not through the app's API.",
+  "homepage": "https://takeida.com",
+  "keywords": ["takeida", "computer-use", "ai-agents", "automation", "x11", "linux"],
   "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",

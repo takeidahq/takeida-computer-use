@@ -10,8 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    # One file for both repos (Mark 3cd2ff8f): the public takeidahq repo uses GitHub-hosted runners; the private
-    # motion33-commits repo uses its own repo-level self-hosted runner (VM152, label cu), never shared with takeidahq.
+    # GitHub-hosted runners in the public repository; the private development repository uses its own runner.
     runs-on: ${{ github.repository_owner == 'takeidahq' && 'ubuntu-24.04' || fromJSON('["self-hosted","cu"]') }}
     timeout-minutes: 15
     steps:
@@ -31,8 +30,7 @@ jobs:
         run: xvfb-run -a --server-args="-screen 0 1280x720x24" npm test
   gitleaks:
     # Every PR and every push: the whole history, with gitleaks pinned by hash.
-    # One file for both repos (Mark 3cd2ff8f): the public takeidahq repo uses GitHub-hosted runners; the private
-    # motion33-commits repo uses its own repo-level self-hosted runner (VM152, label cu), never shared with takeidahq.
+    # GitHub-hosted runners in the public repository; the private development repository uses its own runner.
     runs-on: ${{ github.repository_owner == 'takeidahq' && 'ubuntu-24.04' || fromJSON('["self-hosted","cu"]') }}
     timeout-minutes: 10
     steps:
