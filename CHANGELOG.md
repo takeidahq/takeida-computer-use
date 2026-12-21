@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
 ### Added
 - A coordinate grid on a capture: `grid: true` or `{ step }` draws red lines every step of the window (default 0.1),
   labelled in the units `act` takes, so a click at a labelled crossing lands on it. Clean stays the default. Drawn on
@@ -29,5 +31,6 @@ All notable changes to this project are documented here. The format follows
 - A pluggable policy (`allowAll`, `allowlist`, `rateLimit`, `combine`) asked before every action and capture.
 - Typed errors with plain-English messages; paste refused; strict limits on every action.
 
-[Unreleased]: https://github.com/takeidahq/takeida-computer-use/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/takeidahq/takeida-computer-use/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/takeidahq/takeida-computer-use/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/takeidahq/takeida-computer-use/releases/tag/v0.1.0
