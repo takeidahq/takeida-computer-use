@@ -10,7 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    # One file for both repos (Mark 3cd2ff8f): the public takeidahq repo uses GitHub-hosted runners; the private
+    # motion33-commits repo uses its own repo-level self-hosted runner (VM152, label cu), never shared with takeidahq.
+    runs-on: ${{ github.repository_owner == 'takeidahq' && 'ubuntu-24.04' || fromJSON('["self-hosted","cu"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -20,7 +22,8 @@ jobs:
         with:
           node-version: 22
       - name: X server for the tests
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils
+        # Hosted runners install it; the private repo's runner has it already and no sudo.
+        run: dpkg -s xvfb x11-utils >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils; }
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
@@ -28,7 +31,9 @@ jobs:
         run: xvfb-run -a --server-args="-screen 0 1280x720x24" npm test
   gitleaks:
     # Every PR and every push: the whole history, with gitleaks pinned by hash.
-    runs-on: ubuntu-24.04
+    # One file for both repos (Mark 3cd2ff8f): the public takeidahq repo uses GitHub-hosted runners; the private
+    # motion33-commits repo uses its own repo-level self-hosted runner (VM152, label cu), never shared with takeidahq.
+    runs-on: ${{ github.repository_owner == 'takeidahq' && 'ubuntu-24.04' || fromJSON('["self-hosted","cu"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
