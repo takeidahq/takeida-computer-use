@@ -22,7 +22,8 @@ jobs:
         with:
           node-version: 22
       - name: X server for the tests
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils
+        # Hosted runners install it; the private repo's runner has it already and no sudo.
+        run: dpkg -s xvfb x11-utils >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils; }
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
