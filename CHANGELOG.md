@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A coordinate grid on a capture: `grid: true` or `{ step }` draws red lines every step of the window (default 0.1),
+  labelled in the units `act` takes, so a click at a labelled crossing lands on it. Clean stays the default. Drawn on
+  the raw pixels with a built-in digit font; no new dependencies.
+
 ## [0.1.0] - 2026-12-21
 
 ### Fixed

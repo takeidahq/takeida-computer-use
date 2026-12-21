@@ -1,6 +1,7 @@
 // Copyright 2026 The computer-use authors. Licensed under the Apache License, Version 2.0.
 
 import { ComputerUseError } from './errors.js';
+import { GRID_STEP } from './grid.js';
 import { isPasteChord, keysymForKey } from './keys.js';
 
 /* Normalised actions: plain JSON, the same shapes for an agent's tool and a person's input on a call.
@@ -39,9 +40,14 @@ export type Action =
   | { readonly a: 'type'; readonly text: string }
   | { readonly a: 'wait'; readonly ms: number };
 
+/** A coordinate grid over a capture: `true` (a line every 0.1) or a step (a fraction from 0.02 to 0.5). */
+export type GridOption = boolean | { readonly step: number };
+
 export interface CaptureStep {
   readonly a: 'capture';
   readonly maxLongSide?: number;
+  /** Red lines every `step` of the window, labelled in the units `act` takes. Off by default (a clean shot). */
+  readonly grid?: GridOption;
 }
 
 export type Step = Action | CaptureStep;
@@ -56,7 +62,7 @@ const FIELDS: Readonly<Record<Step['a'], readonly string[]>> = {
   chord: ['a', 'keys'],
   type: ['a', 'text'],
   wait: ['a', 'ms'],
-  capture: ['a', 'maxLongSide'],
+  capture: ['a', 'maxLongSide', 'grid'],
 };
 
 const invalid = (problems: string[]): ComputerUseError =>
@@ -141,6 +147,13 @@ export function validateStep(input: unknown, allowCapture = true): Step {
     case 'capture': {
       const m = input['maxLongSide'];
       if (m !== undefined && (!isInt(m) || m < 16 || m > LIMITS.captureSide)) problems.push(`maxLongSide must be a whole number from 16 to ${LIMITS.captureSide}`);
+      const g = input['grid'];
+      if (g !== undefined && typeof g !== 'boolean') {
+        const step = isObj(g) && Object.keys(g).every((k) => k === 'step') ? g['step'] : undefined;
+        if (typeof step !== 'number' || !Number.isFinite(step) || step < GRID_STEP.min || step > GRID_STEP.max) {
+          problems.push(`grid must be true, false, or { step } with step a fraction from ${GRID_STEP.min} to ${GRID_STEP.max}`);
+        }
+      }
       break;
     }
   }

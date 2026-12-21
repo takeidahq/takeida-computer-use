@@ -18,7 +18,8 @@ export interface DisplayTarget {
 export { ComputerUse, WindowHandle } from './sdk.js';
 export type { BatchOptions, BatchResult, CaptureOptions, CaptureResult, ConnectOptions, Logger, StepResult, StepStatus } from './sdk.js';
 export { LIMITS, validateBatch, validateStep } from './actions.js';
-export type { Action, Button, CaptureStep, Step } from './actions.js';
+export type { Action, Button, CaptureStep, GridOption, Step } from './actions.js';
+export { drawGrid, GRID_STEP, gridFractions, gridLabel, gridPixel } from './grid.js';
 export type { Backend, MouseButton, WindowBackend, WindowInfo, WindowMatch } from './backend.js';
 export { allowAll, allowlist, combine, rateLimit } from './policy.js';
 export type { AllowlistOptions, Policy, PolicyDecision, PolicyRequest, RateLimitOptions } from './policy.js';
