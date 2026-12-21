@@ -50,6 +50,13 @@ An app that ignores keymap changes altogether would miss those characters. So ea
 reports `remapped`: how many characters or keys went through a borrowed keycode. When it's above 0 and it matters,
 check the result (for example with a `capture` step).
 
+### A coordinate grid on a capture
+
+`capture({ grid: true })` (or a `capture` step with `grid`) draws thin red lines over the picture every 0.1 of the
+window, labelled along the top and left edges. `grid: { step: 0.05 }` sets the spacing (0.02 to 0.5). The labels are
+in the units `act` takes, fractions of the window, and each line sits on the pixel `act` lands on for that fraction,
+so a click at a labelled crossing lands on it. Without `grid`, a capture is clean.
+
 ### Clicks at a new spot
 
 A click, drag or scroll with `x` and `y` moves the pointer there first, then waits `pointerSettleMs` (default 60 ms)

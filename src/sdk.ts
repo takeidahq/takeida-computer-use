@@ -1,8 +1,9 @@
 // Copyright 2026 The computer-use authors. Licensed under the Apache License, Version 2.0.
 
-import { type Action, LIMITS, type Step, validateBatch, validateStep } from './actions.js';
+import { type Action, type GridOption, LIMITS, type Step, validateBatch, validateStep } from './actions.js';
 import { type Backend, matches, type WindowBackend, type WindowInfo, type WindowMatch } from './backend.js';
 import { asComputerUseError, ComputerUseError, type ErrorCode } from './errors.js';
+import { drawGrid, GRID_STEP } from './grid.js';
 import { encodePng, scaleRgb } from './image.js';
 import { keysymForKey } from './keys.js';
 import { allowAll, type Policy, type PolicyRequest } from './policy.js';
@@ -32,6 +33,12 @@ export const DEFAULT_POINTER_SETTLE_MS = 60;
 export interface CaptureOptions {
   /** Scaled down so the long side is at most this (never up). Default 1568. */
   readonly maxLongSide?: number;
+  /**
+   * A red coordinate grid over the picture: `true` (a line every 0.1 of the window) or `{ step }`. Its labels are
+   * in the units `act` takes (fractions of the window), so a click at a labelled crossing lands on it. Off by
+   * default: a clean shot.
+   */
+  readonly grid?: GridOption;
 }
 
 export interface CaptureResult {
@@ -42,6 +49,8 @@ export interface CaptureResult {
   readonly scale: number;
   readonly window: WindowInfo;
   readonly at: string;
+  /** The grid drawn on it, when one was asked for. */
+  readonly grid?: { readonly step: number };
 }
 
 export type StepStatus = 'ok' | 'error' | 'skipped' | 'aborted';
@@ -230,7 +239,7 @@ export class WindowHandle {
 
   /** The window as a person would see it now, as PNG. Pixels are read only here. */
   async capture(opts: CaptureOptions = {}): Promise<CaptureResult> {
-    const step = validateStep({ a: 'capture', ...(opts.maxLongSide !== undefined ? { maxLongSide: opts.maxLongSide } : {}) });
+    const step = validateStep({ a: 'capture', ...(opts.maxLongSide !== undefined ? { maxLongSide: opts.maxLongSide } : {}), ...(opts.grid !== undefined ? { grid: opts.grid } : {}) });
     const r = await this.batch([step]);
     const first = r.steps[0]!;
     if (first.status !== 'ok') throw new ComputerUseError(first.error!.code, first.error!.message, first.error!.details);
@@ -286,7 +295,7 @@ export class WindowHandle {
         }
         let capture: CaptureResult | undefined;
         let remapped: number | undefined;
-        if (step.a === 'capture') capture = await this.doCapture(step.maxLongSide ?? LIMITS.captureLongSide);
+        if (step.a === 'capture') capture = await this.doCapture(step.maxLongSide ?? LIMITS.captureLongSide, step.grid);
         else {
           if (!focused && step.a !== 'wait') {
             await this.wb.focus();
@@ -372,10 +381,17 @@ export class WindowHandle {
     }
   }
 
-  private async doCapture(maxLongSide: number): Promise<CaptureResult> {
+  private async doCapture(maxLongSide: number, grid?: GridOption): Promise<CaptureResult> {
     const window = await this.wb.info();
     const raw = await this.wb.capture();
     const scaled = scaleRgb(raw.rgb, raw.width, raw.height, maxLongSide);
+    // Drawn after scaling, on the picture the caller gets: one-pixel lines and labels stay legible.
+    const step = grid === undefined || grid === false ? null : grid === true ? GRID_STEP.default : grid.step;
+    if (step !== null) {
+      const rgb = scaled.rgb === raw.rgb ? Buffer.from(scaled.rgb) : scaled.rgb;
+      drawGrid(rgb, scaled.width, scaled.height, step);
+      return { png: encodePng(rgb, scaled.width, scaled.height), width: scaled.width, height: scaled.height, scale: scaled.scale, window, at: new Date().toISOString(), grid: { step } };
+    }
     return { png: encodePng(scaled.rgb, scaled.width, scaled.height), width: scaled.width, height: scaled.height, scale: scaled.scale, window, at: new Date().toISOString() };
   }
 }

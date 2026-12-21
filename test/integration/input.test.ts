@@ -138,6 +138,25 @@ run('computer-use on a real X server', () => {
     expect([...s.rgb.subarray(0, 3)]).toEqual([0xff, 0, 0]);
   });
 
+  it('a capture with a grid: lines at the labelled fractions, and a click at a crossing lands on it', async () => {
+    await setup();
+    const h = await cu.attach(app.id);
+    const c = await h.capture({ maxLongSide: 4096, grid: { step: 0.25 } });
+    expect(c.grid).toEqual({ step: 0.25 });
+    const img = decodePng(c.png);
+    const at = (x0: number, y0: number): number[] => [...img.rgb.subarray((y0 * img.width + x0) * 3, (y0 * img.width + x0) * 3 + 3)];
+    // In the white quadrant, away from the labels: the 0.75 lines cross at (300, 225) of the 400×300 window.
+    expect(at(300, 260)).toEqual([230, 0, 0]);
+    expect(at(350, 225)).toEqual([230, 0, 0]);
+    expect(at(301, 260)).toEqual([255, 255, 255]);
+    // A clean capture has no grid.
+    const clean = decodePng((await h.capture({ maxLongSide: 4096 })).png);
+    expect([...clean.rgb.subarray((260 * 400 + 300) * 3, (260 * 400 + 300) * 3 + 3)]).toEqual([255, 255, 255]);
+    // Click exactly what the grid says: (0.75, 0.75).
+    await h.act({ a: 'click', button: 'left', count: 1, x: 0.75, y: 0.75 });
+    await until(() => app.events.some((e) => e.type === 'button' && e.x === 300 && e.y === 225));
+  });
+
   it('window_gone when the window is destroyed mid-batch, and nothing stays pressed', async () => {
     await setup();
     const conn = (cu as unknown as { backend: { conn: XConnection } }).backend.conn;
