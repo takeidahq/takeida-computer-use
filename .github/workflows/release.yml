@@ -66,5 +66,5 @@ jobs:
       - name: Publish the tarball with provenance
         run: |
           set -e; n=0
-          for t in tarballs/*.tgz; do npm publish "$t" --provenance --access public; n=$((n+1)); done
+          for t in tarballs/*.tgz; do npm publish "./$t" --provenance --access public; n=$((n+1)); done
           [ "$n" -eq 1 ] || { echo "expected exactly one tarball, got $n"; exit 1; }
