@@ -216,6 +216,8 @@ export class WindowHandle {
   private detached = false;
   /** One action at a time on a window: input from two calls never interleaves. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** A pointer step (click, down, up, scroll) under way: moveTo waits for it, so a press always lands where it was aimed. */
+  private pointerStep: Promise<unknown> = Promise.resolve();
 
   constructor(id: string, wb: WindowBackend, policy: Policy, logger: Logger | null, onDetach: () => void, onStall: () => Promise<void> = async () => undefined, pointerSettleMs = DEFAULT_POINTER_SETTLE_MS) {
     this.id = id;
@@ -238,6 +240,31 @@ export class WindowHandle {
     const r = await this.batch([step]);
     const first = r.steps[0]!;
     if (first.status !== 'ok') throw new ComputerUseError(first.error!.code, first.error!.message, first.error!.details);
+  }
+
+  /**
+   * The pointer to (x, y), fractions of the window, and nothing else (v0.2.2): no raise, no focus, no hold, so it can
+   * stream a person's pointer over a shared window (hover, tooltips, menus that open on hover) many times a second.
+   * Clicks and keys keep act's full checks. It is asked of the policy like any act, and waits only for a pointer step
+   * under way (so a click lands where it was aimed), never for typing. Latest-wins is the caller's: drop the moves you
+   * haven't sent yet.
+   */
+  async moveTo(x: number, y: number): Promise<void> {
+    this.open();
+    if (!(Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+      throw new ComputerUseError('coord_outside', 'A point is given as fractions from 0 to 1 of the window; nothing was sent.', { x, y });
+    }
+    const window = await this.wb.info();
+    const decision = await this.policy.check({ kind: 'act', window, action: { a: 'move', x, y } });
+    if (!decision.allow) throw new ComputerUseError('policy_denied', decision.message, { policyCode: decision.code, ...(decision.details ?? {}) });
+    // Right before the move, never earlier (Geen on #12): a press that began while this one was being asked of the
+    // policy is waited for too, however many began; the move goes only when none is under way.
+    for (let seen: Promise<unknown> | null = null; seen !== this.pointerStep; ) {
+      seen = this.pointerStep;
+      await seen.catch(() => undefined);
+    }
+    await this.wb.move(x, y);
+    await this.wb.flush();
   }
 
   /** The window as a person would see it now, as PNG. Pixels are read only here. */
@@ -314,6 +341,11 @@ export class WindowHandle {
             // Any other step (Geen on #11): raised and focused OUTSIDE the hold (a window manager must be free to act),
             // the pointer moved there and let settle outside it too; then, with the display held, only checked and sent.
             // Another window got there in between: let go, take it again, try a few times, else focus_lost.
+            // A press at a point is "under way" from its very start (the aim and the settle included), until its press
+            // is sent: a moveTo waits for all of it (Geen on #12).
+            let pressDone: () => void = () => undefined;
+            if (at !== undefined && step.a !== 'move') this.pointerStep = new Promise<void>((r) => (pressDone = r));
+            try {
             for (let attempt = 0; ; attempt++) {
               await this.wb.focus(at);
               if (at !== undefined && step.a !== 'move') {
@@ -332,6 +364,9 @@ export class WindowHandle {
               }
               if (attempt + 1 >= TARGET_TRIES) throw new ComputerUseError('focus_lost', 'Another window kept the focus or stayed on top, so nothing was sent. Try again.', { step: i });
               await sleep(20, opts.signal);
+            }
+            } finally {
+              pressDone();
             }
           }
           // Bounded: the step isn't done until the server has taken it (a stalled server is a timeout, not a hang).

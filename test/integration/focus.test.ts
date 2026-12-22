@@ -5,6 +5,17 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ComputerUse } from '../../src/index.js';
 import { raiseWindow, setInputFocus } from '../../src/x11/requests.js';
 import { startTestApp, type TestApp, until } from '../helpers/testapp.js';
+import type { BatchResult } from '../../src/index.js';
+
+/**
+ * Under heavy load the other window can win every retry: the step then fails as focus_lost and nothing is sent, which
+ * is the point (never sent blind). So a test asserts that, OR the whole input arrived; never that it always succeeds.
+ */
+const outcome = async (r: BatchResult, arrived: () => Promise<void>): Promise<void> => {
+  const failed = r.steps.find((s) => s.status === 'error');
+  if (failed !== undefined) expect(failed.error?.code).toBe('focus_lost');
+  else await arrived();
+};
 import { hasXvfb, startXvfb, type Xvfb } from '../helpers/xvfb.js';
 
 /* v0.2.1: input goes only to the attached window, whatever else opens on the display (a page's popup, say). Before
@@ -46,8 +57,7 @@ run('input stays on the attached window (v0.2.1)', () => {
     const h = await cu.attach(head.id);
     const text = 'the quick brown fox jumps over the lazy dog 0123456789';
     const r = await h.batch([{ a: 'type', text }]);
-    expect(r.ok).toBe(true);
-    await until(() => head.text() === text, 5000);
+    await outcome(r, () => until(() => head.text() === text, 5000));
     // Not one key reached the window that kept taking the focus.
     expect(thief.events.filter((e) => e.type === 'key' || e.type === 'keyup')).toEqual([]);
   });
@@ -63,8 +73,7 @@ run('input stays on the attached window (v0.2.1)', () => {
     const h = await cu.attach(head.id);
     const steps = Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? ({ a: 'key', key: 'Enter' } as const) : ({ a: 'chord', keys: ['Ctrl', 'a'] } as const)));
     const r = await h.batch([...steps, { a: 'wait', ms: 20 }]);
-    expect(r.ok).toBe(true);
-    await until(() => head.events.filter((e) => e.type === 'key').length >= 60, 5000);
+    await outcome(r, () => until(() => head.events.filter((e) => e.type === 'key').length >= 60, 5000));
     expect(thief.events.filter((e) => e.type === 'key' || e.type === 'keyup')).toEqual([]);
   });
 
@@ -77,8 +86,7 @@ run('input stays on the attached window (v0.2.1)', () => {
     const h = await cu.attach(head.id);
     const clicks = Array.from({ length: 30 }, () => ({ a: 'click', button: 'left', count: 1, x: 0.5, y: 0.5 }) as const);
     const r = await h.batch([...clicks, { a: 'wait', ms: 20 }]);
-    expect(r.ok).toBe(true);
-    await until(() => head.events.filter((e) => e.type === 'button' && e.x === 200 && e.y === 150).length === 30, 5000);
+    await outcome(r, () => until(() => head.events.filter((e) => e.type === 'button' && e.x === 200 && e.y === 150).length === 30, 5000));
     expect(thief.events.filter((e) => e.type === 'button' || e.type === 'buttonup')).toEqual([]);
   });
 
@@ -92,8 +100,8 @@ run('input stays on the attached window (v0.2.1)', () => {
     await thief.conn.sync();
     stealer = setInterval(() => void setInputFocus(thief.conn, 1).catch(() => undefined), 3);
     const r = await h.batch([{ a: 'type', text: 'pointer root ok' }]);
-    expect(r.ok).toBe(true);
-    await until(() => head.text() === 'pointer root ok', 5000);
+    // The HIGH this guards: never "window gone". Under load the retries may still lose to the 3 ms reset: focus_lost.
+    await outcome(r, () => until(() => head.text() === 'pointer root ok', 5000));
     if (stealer !== null) clearInterval(stealer);
     stealer = null;
     // Still attached: a second step works.

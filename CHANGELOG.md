@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-22
+
+### Added
+- `WindowHandle.moveTo(x, y)`: the pointer to a point of the window and nothing else: no raise, no focus, no hold. It
+  streams a person's pointer over a shared window (hover, tooltips, menus that open on hover) many times a second. It
+  is asked of the policy like any act, bypasses the batch queue (never waits behind typing), and waits only for a
+  pointer step under way, so a press always lands where it was aimed. Clicks and keys keep act's full checks.
+
+### Fixed
+- A click or scroll is held, not sent, when the window's top-level isn't found among the root's windows (it moved or
+  went while checked): fail closed.
+
 ## [0.2.1] - 2026-12-22
 
 ### Fixed
