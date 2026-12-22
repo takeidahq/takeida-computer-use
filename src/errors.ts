@@ -8,6 +8,7 @@ export const ERROR_CODES = [
   'window_not_found',
   'window_gone',
   'window_not_viewable',
+  'focus_lost',
   'coord_outside',
   'key_unknown',
   'text_unmappable',

@@ -40,8 +40,19 @@ export interface WindowBackend {
   type(text: string, signal?: AbortSignal): Promise<number>;
   /** At the end of a batch: once apps have had time to read them, puts back keycodes borrowed for typing. */
   settle(): Promise<void>;
-  /** Raises the window and gives it the keyboard focus. */
-  focus(): Promise<void>;
+  /**
+   * Raises the window and gives it the keyboard focus (outside any hold). It doesn't check that both took: isTarget,
+   * with the display held (exclusive), does, just before input is sent (v0.2.1).
+   */
+  focus(at?: { readonly fx: number; readonly fy: number }): Promise<void>;
+  /**
+   * `fn` with the display held for this connection alone (X11: GrabServer), so a check `fn` makes stays true while its
+   * input is sent (v0.2.1). Only checks and input go inside it, never a raise or a focus change (a window manager must
+   * be free to act on those) and never a wait. Optional: a backend without it runs `fn` as it is.
+   */
+  exclusive?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Whether input sent now reaches the window (it holds the focus; nothing is on top of `at`). Reads only. */
+  isTarget?(at?: { readonly fx: number; readonly fy: number }): Promise<boolean>;
   /** The window's pixels now, as RGB, and its size. Read only here. */
   capture(): Promise<{ width: number; height: number; rgb: Buffer }>;
   /** Releases every key and button this backend has pressed and not released. */

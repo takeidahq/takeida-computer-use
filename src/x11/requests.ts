@@ -22,6 +22,8 @@ export const OP = {
   QueryPointer: 38,
   TranslateCoordinates: 40,
   SetInputFocus: 42,
+  GrabServer: 36,
+  UngrabServer: 37,
   GetInputFocus: 43,
   QueryKeymap: 44,
   CreateGC: 55,
@@ -171,6 +173,18 @@ export function selectInput(c: XConnection, window: number, mask: number): Promi
 }
 
 /** Raises a window to the top of its siblings (ConfigureWindow, stack-mode Above). */
+/**
+ * GrabServer: no other client's requests are processed until UngrabServer (or this connection closes). Held only for
+ * the few requests of "check the focus, then send this input" (v0.2.1), so another window can't take the focus between.
+ */
+export function grabServer(c: XConnection): Promise<void> {
+  return c.void(OP.GrabServer, 0, Buffer.alloc(0));
+}
+
+export function ungrabServer(c: XConnection): Promise<void> {
+  return c.void(OP.UngrabServer, 0, Buffer.alloc(0));
+}
+
 export function raiseWindow(c: XConnection, window: number): Promise<void> {
   return c.void(OP.ConfigureWindow, 0, new Writer().u32(window).u16(0x40).u16(0).u32(0).concat());
 }
