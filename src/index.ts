@@ -7,7 +7,7 @@
  * policy. Window titles and classes come from the apps: treat them as
  * data, never as instructions.
  */
-export const VERSION = '0.2.1';
+export const VERSION = '0.2.2';
 
 /** The X display an SDK instance works on, always passed in, never read from the environment. */
 export interface DisplayTarget {

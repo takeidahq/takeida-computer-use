@@ -623,7 +623,9 @@ class X11Window implements WindowBackend {
     }
     const stack = (await queryTree(this.b.conn, this.b.root)).children; // bottom to top
     const i = stack.indexOf(top);
-    if (i < 0) return false;
+    // Not found among the root's windows (it moved or went while checked): fail closed, as covered, so nothing is sent
+    // (Frank on #11).
+    if (i < 0) return true;
     for (const other of stack.slice(i + 1)) {
       const a = await getWindowAttributes(this.b.conn, other).catch(() => null);
       if (a === null || a.mapState !== MAP_STATE.Viewable) continue;
