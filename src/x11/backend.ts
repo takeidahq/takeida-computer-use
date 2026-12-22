@@ -12,7 +12,10 @@ import {
   getImage,
   getKeyboardMapping,
   getProperty,
+  getInputFocus,
   getWindowAttributes,
+  grabServer,
+  ungrabServer,
   internAtom,
   type KeyboardMapping,
   MAP_STATE,
@@ -266,6 +269,9 @@ function spareKeycodes(map: KeyboardMapping): number[] {
   return out;
 }
 
+/** How many times focus() raises, focuses and checks before it fails, and the pause between (v0.2.1). */
+const FOCUS_TRIES = 5;
+const FOCUS_RETRY_MS = 20;
 class X11Window implements WindowBackend {
   private readonly b: X11Backend;
   private readonly w: number;
@@ -498,17 +504,34 @@ class X11Window implements WindowBackend {
             viaBorrowed++;
             this.b.lastBorrowedUse = Date.now();
           }
-          if (at.shift) {
-            await this.shiftDown(map);
-            shifted = true;
-          }
-          mine.add(at.code);
-          await this.pressCode(at.code);
-          await this.releaseCode(at.code);
-          mine.delete(at.code);
-          if (at.shift) {
-            await this.shiftUp();
-            shifted = false;
+          // The focus checked and the character sent with the server held (v0.2.1): no other window can take the focus
+          // in between, so a window that grabs it mid-text gets none of it. The delay between characters is not held.
+          const key = at;
+          // Raised and focused OUTSIDE the hold (a window manager must be free to act on it), then checked and sent
+          // inside it; taken again and retried a few times if another window got there in between (Geen on #11).
+          for (let attempt = 0; ; attempt++) {
+            const sent = await this.exclusive(async () => {
+              if (!(await this.holdsFocus())) return false;
+              if (key.shift) {
+              await this.shiftDown(map);
+              shifted = true;
+            }
+            mine.add(key.code);
+            await this.pressCode(key.code);
+            await this.releaseCode(key.code);
+            mine.delete(key.code);
+              if (key.shift) {
+                await this.shiftUp();
+                shifted = false;
+              }
+              return true;
+            });
+            if (sent) break;
+            if (attempt + 1 >= FOCUS_TRIES) throw new ComputerUseError('focus_lost', 'Another window kept the keyboard focus, so the rest of the text was not sent. Try again.', { id: windowIdOf(this.w), typed: i });
+            await sleep(FOCUS_RETRY_MS);
+            await raiseWindow(this.b.conn, this.w);
+            await setInputFocus(this.b.conn, this.w);
+            await this.b.conn.sync();
           }
           if (this.b.charDelayMs > 0) await sleep(this.b.charDelayMs);
           if (viaBorrowed > 0 && borrowed.has(sym)) this.b.lastBorrowedUse = Date.now();
@@ -531,7 +554,11 @@ class X11Window implements WindowBackend {
     return this.b.settleBorrowed();
   }
 
-  focus(): Promise<void> {
+  /**
+   * Raises the window and gives it the focus, outside any hold (a window manager must be free to act on both). It
+   * doesn't check: the check is isTarget, made with the display held, just before input is sent (v0.2.1).
+   */
+  focus(_at?: { readonly fx: number; readonly fy: number }): Promise<void> {
     return this.guard(async () => {
       const attrs = await getWindowAttributes(this.b.conn, this.w);
       if (attrs.mapState !== MAP_STATE.Viewable) throw new ComputerUseError('window_not_viewable', "The window isn't on screen (it may be minimised or hidden).", { id: windowIdOf(this.w) });
@@ -539,6 +566,72 @@ class X11Window implements WindowBackend {
       await setInputFocus(this.b.conn, this.w);
       await this.b.conn.sync();
     });
+  }
+
+  /**
+   * `fn` with the server held (GrabServer): no other client's request runs until it ends, so what `fn` checks (the
+   * focus, what is on top) is still true when its input is sent (v0.2.1). Only checks and input go inside it, never a
+   * raise or a wait. Always let go, whatever `fn` does; a connection that dies lets go by itself.
+   */
+  exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    return this.guard(async () => {
+      await grabServer(this.b.conn);
+      try {
+        return await fn();
+      } finally {
+        await ungrabServer(this.b.conn).catch(() => undefined);
+        await this.b.conn.sync().catch(() => undefined);
+      }
+    });
+  }
+
+  /** Whether the X focus is this window or a window inside it (an app can focus one of its own children). */
+  private async holdsFocus(): Promise<boolean> {
+    let f = await getInputFocus(this.b.conn);
+    // None (0) or PointerRoot (1): nobody's window holds the focus, so not this one (Geen on #11: walking up from 1
+    // asked the server for a window that isn't one, and its BadWindow read as "this window is gone").
+    if (f <= 1) return false;
+    for (let depth = 0; f !== this.b.root && depth < 32; depth++) {
+      if (f === this.w) return true;
+      // Another client's window can go between two requests: not ours, never "ours is gone".
+      const parent = await queryTree(this.b.conn, f).then((t) => t.parent, () => 0);
+      if (parent <= 1) return false;
+      f = parent;
+    }
+    return false;
+  }
+
+  /**
+   * Whether input sent now reaches this window: it holds the focus, and (with `at`) nothing is on top of that point.
+   * Only reads; changes nothing, so it can run with the display held (v0.2.1, Geen on #11).
+   */
+  isTarget(at?: { readonly fx: number; readonly fy: number }): Promise<boolean> {
+    return this.guard(async () => (await this.holdsFocus()) && (at === undefined || !(await this.coveredAt(at.fx, at.fy))));
+  }
+
+  /** Whether another mapped top-level window above this one covers the point (fractions of this window). */
+  private async coveredAt(fx: number, fy: number): Promise<boolean> {
+    const v = await this.visible();
+    const rx = v.x + Math.min(v.width - 1, Math.floor(fx * v.width));
+    const ry = v.y + Math.min(v.height - 1, Math.floor(fy * v.height));
+    // This window's top-level: its ancestor whose parent is the root.
+    let top = this.w;
+    for (let depth = 0; depth < 32; depth++) {
+      const parent = (await queryTree(this.b.conn, top)).parent;
+      if (parent === this.b.root || parent === 0) break;
+      top = parent;
+    }
+    const stack = (await queryTree(this.b.conn, this.b.root)).children; // bottom to top
+    const i = stack.indexOf(top);
+    if (i < 0) return false;
+    for (const other of stack.slice(i + 1)) {
+      const a = await getWindowAttributes(this.b.conn, other).catch(() => null);
+      if (a === null || a.mapState !== MAP_STATE.Viewable) continue;
+      const g = await getGeometry(this.b.conn, other).catch(() => null);
+      if (g === null) continue;
+      if (rx >= g.x && rx < g.x + g.width && ry >= g.y && ry < g.y + g.height) return true;
+    }
+    return false;
   }
 
   capture(): Promise<{ width: number; height: number; rgb: Buffer }> {

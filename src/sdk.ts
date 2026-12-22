@@ -95,6 +95,9 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 
+/** How many times a step is taken back and checked before it fails as focus_lost (v0.2.1). */
+const TARGET_TRIES = 5;
+
 export class ComputerUse {
   private readonly backend: Backend;
   readonly policy: Policy;
@@ -276,7 +279,6 @@ export class WindowHandle {
     const stopOnError = opts.stopOnError ?? true;
     const results: StepResult[] = [];
     let stop: StepStatus | null = null;
-    let focused = false;
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i]!;
       if (stop === null && opts.signal?.aborted === true) stop = 'aborted';
@@ -297,11 +299,41 @@ export class WindowHandle {
         let remapped: number | undefined;
         if (step.a === 'capture') capture = await this.doCapture(step.maxLongSide ?? LIMITS.captureLongSide, step.grid);
         else {
-          if (!focused && step.a !== 'wait') {
-            await this.wb.focus();
-            focused = true;
+          // Before EVERY input step, not only the batch's first (v0.2.1): raised, focused and checked, and for a step
+          // at a point, nothing else on top of it. Another window (a popup) can appear between two steps; input is
+          // never sent to it.
+          const p = step as { readonly x?: unknown; readonly y?: unknown };
+          const at = typeof p.x === 'number' && typeof p.y === 'number' ? { fx: p.x, fy: p.y } : undefined;
+          if (step.a === 'wait') remapped = await this.perform(step, opts.signal);
+          // Text checks the focus itself before every character, with the display held for each (never for the whole
+          // text, which would freeze the screen for as long as it types).
+          else if (step.a === 'type') {
+            await this.wb.focus(at);
+            remapped = await this.perform(step, opts.signal);
+          } else {
+            // Any other step (Geen on #11): raised and focused OUTSIDE the hold (a window manager must be free to act),
+            // the pointer moved there and let settle outside it too; then, with the display held, only checked and sent.
+            // Another window got there in between: let go, take it again, try a few times, else focus_lost.
+            for (let attempt = 0; ; attempt++) {
+              await this.wb.focus(at);
+              if (at !== undefined && step.a !== 'move') {
+                await this.wb.move(at.fx, at.fy);
+                await this.wb.flush();
+                if (this.pointerSettleMs > 0) await sleep(this.pointerSettleMs, opts.signal);
+              }
+              const go = async (): Promise<number | null> => {
+                if (this.wb.isTarget !== undefined && !(await this.wb.isTarget(at))) return null;
+                return this.perform(step, opts.signal, true);
+              };
+              const done = this.wb.exclusive !== undefined ? await this.wb.exclusive(go) : await go();
+              if (done !== null) {
+                remapped = done;
+                break;
+              }
+              if (attempt + 1 >= TARGET_TRIES) throw new ComputerUseError('focus_lost', 'Another window kept the focus or stayed on top, so nothing was sent. Try again.', { step: i });
+              await sleep(20, opts.signal);
+            }
           }
-          remapped = await this.perform(step, opts.signal);
           // Bounded: the step isn't done until the server has taken it (a stalled server is a timeout, not a hang).
           await this.wb.flush();
         }
@@ -331,13 +363,15 @@ export class WindowHandle {
   }
 
   /** Runs one action; answers how many characters or keys went through a borrowed keycode. */
-  private async perform(a: Action, signal?: AbortSignal): Promise<number> {
+  private async perform(a: Action, signal?: AbortSignal, settled = false): Promise<number> {
     const at = async (x?: number, y?: number): Promise<void> => {
-      if (x === undefined || y === undefined) return;
+      // Already moved there and settled before the display was held: the press follows at once, with no second motion.
+      if (x === undefined || y === undefined || settled) return;
       await this.wb.move(x, y);
-      // The motion, then a moment, then the press: some apps only act once they've seen the pointer arrive.
+      // The motion, then a moment, then the press: some apps only act once they've seen the pointer arrive. Already
+      // done before the display was held (`settled`): never a wait inside the hold (Geen on #11).
       await this.wb.flush();
-      if (this.pointerSettleMs > 0) await sleep(this.pointerSettleMs, signal);
+      if (!settled && this.pointerSettleMs > 0) await sleep(this.pointerSettleMs, signal);
     };
     switch (a.a) {
       case 'move':

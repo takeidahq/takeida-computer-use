@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-22
+
+### Fixed
+- Input goes only to the attached window, whatever else opens on the display (a page's popup, a window that takes the
+  focus). Before EVERY input step, not only a batch's first, the window is raised and focused (outside any hold, so a
+  window manager can act), then, with the display held (GrabServer), checked (it holds the focus; for a step at a
+  point, nothing else is on top of it) and only then sent. So nothing can change between the check and the input.
+  Text is checked and sent the same way for every character, held per character, never for the whole text.
+- A step whose window can't be made the target is retried a few times, then fails as `focus_lost` (for text, with
+  `typed` saying how much went). Nothing is sent then: input is never sent blind.
+- The pointer's settle before a press is waited outside the hold, never inside it.
+- When the focus is PointerRoot or None, or another window goes while it's checked, that counts as "not this window",
+  never as "this window is gone".
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

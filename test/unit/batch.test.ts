@@ -40,12 +40,12 @@ function recorder(fail?: (call: string) => ComputerUseError | null) {
 }
 
 describe('batch', () => {
-  it('runs every step in order, focusing once, with one result', async () => {
+  it('runs every step in order, focusing (and checking) before each input step, with one result (v0.2.1)', async () => {
     const r = recorder();
     const h = await ComputerUse.withBackend(r.backend, { pointerSettleMs: 0 }).attach('0x10');
     const res = await h.batch([{ a: 'click', button: 'left', count: 2, x: 0.5, y: 0.5 }, { a: 'chord', keys: ['Ctrl', 's'] }, { a: 'capture' }]);
     expect(res.ok).toBe(true);
-    expect(r.calls).toEqual(['focus', 'move 0.5,0.5', 'left down', 'left up', 'left down', 'left up', 'key ffe3 down', 'key 73 down', 'key 73 up', 'key ffe3 up']);
+    expect(r.calls).toEqual(['focus', 'move 0.5,0.5', 'left down', 'left up', 'left down', 'left up', 'focus', 'key ffe3 down', 'key 73 down', 'key 73 up', 'key ffe3 up']);
     expect(res.steps[2]!.capture).toMatchObject({ width: 2, height: 1, scale: 1 });
   });
 
